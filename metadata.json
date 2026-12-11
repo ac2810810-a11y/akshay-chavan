@@ -1,0 +1,6 @@
+{
+  "name": "A.Tech Hospital",
+  "description": "A.Tech Hospital — Dermatology and skin-health consultation website for Dr. Akshay Chavan (MBBS, Dermatologist) with online appointment booking, bilingual AI health assistant, and private clinic admin dashboard.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
