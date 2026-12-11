@@ -1,17 +1,7 @@
-import Database from 'better-sqlite3';
-import fs from 'fs';
-import path from 'path';
+import { db } from '../db/index.ts';
+import { siteSettings } from '../db/schema.ts';
 
-const dataDir = path.resolve(process.cwd(), 'data');
-if (!fs.existsSync(dataDir)) {
-  fs.mkdirSync(dataDir, { recursive: true });
-}
-
-const dbPath = path.join(dataDir, 'atech_hospital.db');
-export const db = new Database(dbPath);
-
-db.pragma('journal_mode = WAL');
-db.pragma('foreign_keys = ON');
+export { db };
 
 export interface ServiceRecord {
   id: number;
@@ -36,7 +26,7 @@ export interface ClinicTimingsConfig {
   displayHours: string;
 }
 
-const DEFAULT_TIMINGS: ClinicTimingsConfig = {
+export const DEFAULT_TIMINGS: ClinicTimingsConfig = {
   workingDays: [1, 2, 3, 4, 5, 6], // Monday to Saturday
   slots: [
     '10:00 AM',
@@ -55,7 +45,7 @@ const DEFAULT_TIMINGS: ClinicTimingsConfig = {
   displayHours: 'Mon – Sat · 10:00 AM – 01:00 PM & 05:00 PM – 08:00 PM',
 };
 
-const DEFAULT_SERVICES: Array<Omit<ServiceRecord, 'id'>> = [
+export const DEFAULT_SERVICES: Array<Omit<ServiceRecord, 'id'>> = [
   {
     slug: 'acne-pimple-care',
     title: 'Acne and Pimple Care',
@@ -148,7 +138,7 @@ const DEFAULT_SERVICES: Array<Omit<ServiceRecord, 'id'>> = [
   },
 ];
 
-const DEFAULT_FAQS: Array<Omit<FaqRecord, 'id'>> = [
+export const DEFAULT_FAQS: Array<Omit<FaqRecord, 'id'>> = [
   {
     question: 'Do I need to create an account to book an appointment?',
     answer:
@@ -175,161 +165,25 @@ const DEFAULT_FAQS: Array<Omit<FaqRecord, 'id'>> = [
   },
 ];
 
-export function initDatabase(): void {
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS admin_credentials (
-      id INTEGER PRIMARY KEY CHECK (id = 1),
-      password_hash TEXT NOT NULL,
-      created_at TEXT NOT NULL
-    );
+// Default content is inserted once by the seed migration in netlify/database/migrations.
+export const DEFAULT_SETTINGS: Record<string, string> = {
+  hospitalName: 'A.Tech Hospital',
+  doctorName: 'Dr. Akshay Chavan',
+  qualification: 'MBBS',
+  specialization: 'Dermatologist',
+  phone: '8591326244',
+  email: 'ac2810810@gmail.com',
+  doctorBio:
+    'Dr. Akshay Chavan is an MBBS qualified Dermatologist at A.Tech Hospital dedicated to clear, evidence-informed dermatology consultations and approachable patient education across skin, hair, and scalp concerns.',
+  carePhilosophy:
+    'Every skin concern deserves unhurried listening, transparent explanation of everyday skincare habits, and thoughtful medical evaluation tailored to the individual patient.',
+  clinicAddress: 'Mumbra',
+  clinicTimings: JSON.stringify(DEFAULT_TIMINGS),
+  doctorPhoto: '/assets/aistudio/Confident_Doctor_in_a_Modern_Clinic_10fe7aed.png',
+};
 
-    CREATE TABLE IF NOT EXISTS appointments (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      reference_number TEXT NOT NULL UNIQUE,
-      patient_name TEXT NOT NULL,
-      age INTEGER NOT NULL,
-      gender TEXT NOT NULL DEFAULT '',
-      mobile TEXT NOT NULL,
-      email TEXT NOT NULL DEFAULT '',
-      reason TEXT NOT NULL,
-      appointment_date TEXT NOT NULL,
-      time_slot TEXT NOT NULL,
-      message TEXT NOT NULL DEFAULT '',
-      status TEXT NOT NULL DEFAULT 'Pending',
-      patient_request TEXT NOT NULL DEFAULT '',
-      is_demo INTEGER NOT NULL DEFAULT 0,
-      created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL
-    );
-
-    CREATE UNIQUE INDEX IF NOT EXISTS idx_active_appointment_slot
-      ON appointments(appointment_date, time_slot)
-      WHERE status != 'Cancelled';
-
-    CREATE TABLE IF NOT EXISTS enquiries (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      name TEXT NOT NULL,
-      mobile TEXT NOT NULL,
-      email TEXT NOT NULL DEFAULT '',
-      subject TEXT NOT NULL,
-      message TEXT NOT NULL,
-      status TEXT NOT NULL DEFAULT 'New',
-      admin_reply TEXT NOT NULL DEFAULT '',
-      is_demo INTEGER NOT NULL DEFAULT 0,
-      created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL
-    );
-
-    CREATE TABLE IF NOT EXISTS services (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      slug TEXT NOT NULL UNIQUE,
-      title TEXT NOT NULL,
-      description TEXT NOT NULL,
-      illustration_key TEXT NOT NULL,
-      active INTEGER NOT NULL DEFAULT 1,
-      sort_order INTEGER NOT NULL DEFAULT 0
-    );
-
-    CREATE TABLE IF NOT EXISTS faqs (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      question TEXT NOT NULL,
-      answer TEXT NOT NULL,
-      sort_order INTEGER NOT NULL DEFAULT 0
-    );
-
-    CREATE TABLE IF NOT EXISTS testimonials (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      patient_name TEXT NOT NULL,
-      consultation_type TEXT NOT NULL,
-      comment TEXT NOT NULL,
-      rating INTEGER NOT NULL DEFAULT 5,
-      published INTEGER NOT NULL DEFAULT 1,
-      created_at TEXT NOT NULL
-    );
-
-    CREATE TABLE IF NOT EXISTS announcements (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      title TEXT NOT NULL,
-      message TEXT NOT NULL,
-      active INTEGER NOT NULL DEFAULT 1,
-      created_at TEXT NOT NULL
-    );
-
-    CREATE TABLE IF NOT EXISTS site_settings (
-      key TEXT PRIMARY KEY,
-      value TEXT NOT NULL
-    );
-  `);
-
-  // Seed default site settings if missing
-  const defaultSettings: Record<string, string> = {
-    hospitalName: 'A.Tech Hospital',
-    doctorName: 'Dr. Akshay Chavan',
-    qualification: 'MBBS',
-    specialization: 'Dermatologist',
-    phone: '8591326244',
-    email: 'ac2810810@gmail.com',
-    doctorBio:
-      'Dr. Akshay Chavan is an MBBS qualified Dermatologist at A.Tech Hospital dedicated to clear, evidence-informed dermatology consultations and approachable patient education across skin, hair, and scalp concerns.',
-    carePhilosophy:
-      'Every skin concern deserves unhurried listening, transparent explanation of everyday skincare habits, and thoughtful medical evaluation tailored to the individual patient.',
-    clinicAddress: 'Mumbra',
-    clinicTimings: JSON.stringify(DEFAULT_TIMINGS),
-    doctorPhoto: '/assets/aistudio/Confident_Doctor_in_a_Modern_Clinic_10fe7aed.png',
-  };
-
-  const upsertSetting = db.prepare(
-    'INSERT OR IGNORE INTO site_settings (key, value) VALUES (?, ?)'
-  );
-  const seedSettingsTx = db.transaction(() => {
-    for (const [key, value] of Object.entries(defaultSettings)) {
-      upsertSetting.run(key, value);
-    }
-    db.prepare("UPDATE site_settings SET value = 'Mumbra' WHERE key = 'clinicAddress' AND value = ''").run();
-    db.prepare(
-      "UPDATE site_settings SET value = '/assets/aistudio/Confident_Doctor_in_a_Modern_Clinic_10fe7aed.png' WHERE key = 'doctorPhoto' AND value = ''"
-    ).run();
-  });
-  seedSettingsTx();
-
-  // Seed services if empty
-  const serviceCount = db.prepare('SELECT COUNT(*) as count FROM services').get() as {
-    count: number;
-  };
-  if (serviceCount.count === 0) {
-    const insertService = db.prepare(
-      'INSERT INTO services (slug, title, description, illustration_key, active, sort_order) VALUES (?, ?, ?, ?, ?, ?)'
-    );
-    const seedServicesTx = db.transaction(() => {
-      for (const s of DEFAULT_SERVICES) {
-        insertService.run(s.slug, s.title, s.description, s.illustration_key, s.active, s.sort_order);
-      }
-    });
-    seedServicesTx();
-  }
-
-  // Seed FAQs if empty
-  const faqCount = db.prepare('SELECT COUNT(*) as count FROM faqs').get() as {
-    count: number;
-  };
-  if (faqCount.count === 0) {
-    const insertFaq = db.prepare(
-      'INSERT INTO faqs (question, answer, sort_order) VALUES (?, ?, ?)'
-    );
-    const seedFaqsTx = db.transaction(() => {
-      for (const f of DEFAULT_FAQS) {
-        insertFaq.run(f.question, f.answer, f.sort_order);
-      }
-    });
-    seedFaqsTx();
-  }
-}
-
-export function getAllSiteSettings(): Record<string, string> {
-  const rows = db.prepare('SELECT key, value FROM site_settings').all() as Array<{
-    key: string;
-    value: string;
-  }>;
+export async function getAllSiteSettings(): Promise<Record<string, string>> {
+  const rows = await db.select().from(siteSettings);
   const result: Record<string, string> = {};
   for (const row of rows) {
     result[row.key] = row.value;
@@ -337,8 +191,9 @@ export function getAllSiteSettings(): Record<string, string> {
   return result;
 }
 
-export function setSiteSetting(key: string, value: string): void {
-  db.prepare(
-    'INSERT INTO site_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value'
-  ).run(key, value);
+export async function setSiteSetting(key: string, value: string): Promise<void> {
+  await db
+    .insert(siteSettings)
+    .values({ key, value })
+    .onConflictDoUpdate({ target: siteSettings.key, set: { value } });
 }
